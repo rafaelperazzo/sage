@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { normalizarHora } from './permissoes'
+import { unirPeriodos } from './periodos'
 import type { AdminRole } from './permissoes'
 import type { Alocacao, AlocacaoInput, InfraSala, InfraSalaInput, SalaExternaCadastrada, Reserva, ReservaInput, Manutencao, ManutencaoInput, ModuloReserva, ReservaPontual, ReservaPontualInput } from '../types'
 
@@ -17,18 +18,40 @@ export const TABLE_NAME = 'alocacao_2026.1'
 
 // ── Períodos letivos ────────────────────────────────────────────
 
-export async function fetchPeriodos(): Promise<string[]> {
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select('periodo')
+export const PERIODOS_TABLE = 'periodos_letivos'
 
-  if (error) throw error
+export interface PeriodosDisponiveis {
+  // Cadastrados (periodos_letivos) somados aos que já têm alocações, para que
+  // nenhum período com dados some do seletor.
+  periodos: string[]
+  // Mais recente com alocações no SAGE Map — o padrão do seletor, para que um
+  // período recém-criado (ainda vazio) não vire o padrão de quem visita.
+  padrao: string
+}
 
-  const periodos = Array.from(
-    new Set((data as { periodo: string }[]).map((r) => r.periodo).filter(Boolean))
-  ).sort()
+export async function fetchPeriodos(): Promise<PeriodosDisponiveis> {
+  const [cadastrados, alocados] = await Promise.all([
+    supabase.from(PERIODOS_TABLE).select('periodo'),
+    supabase.from(TABLE_NAME).select('periodo'),
+  ])
 
-  return periodos
+  if (cadastrados.error) throw cadastrados.error
+  if (alocados.error) throw alocados.error
+
+  const comAlocacoes = unirPeriodos((alocados.data as { periodo: string }[]).map((r) => r.periodo))
+  const periodos = unirPeriodos((cadastrados.data as { periodo: string }[]).map((r) => r.periodo), comAlocacoes)
+
+  return { periodos, padrao: comAlocacoes[comAlocacoes.length - 1] ?? periodos[periodos.length - 1] ?? '' }
+}
+
+// Só admin com permissão total (papel 'all' sem janela de turno) — garantido pela RLS.
+export async function insertPeriodo(periodo: string): Promise<void> {
+  const { error } = await supabase.from(PERIODOS_TABLE).insert({ periodo })
+  if (error) {
+    if (error.code === '23505') throw new Error(`O período ${periodo} já existe.`)
+    if (error.code === '42501') throw new Error('Sem permissão: apenas o administrador geral pode criar períodos.')
+    throw error
+  }
 }
 
 // ── Operações de leitura (filtradas por período) ────────────────

@@ -1,11 +1,14 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
-import { fetchPeriodos } from '../lib/supabase'
+import { fetchPeriodos, insertPeriodo } from '../lib/supabase'
+import { unirPeriodos } from '../lib/periodos'
 
 interface PeriodoContextValue {
   periodo: string
   setPeriodo: (p: string) => void
   periodos: string[]
   loadingPeriodos: boolean
+  // Cria o período (só admin com permissão total) e já o seleciona.
+  adicionarPeriodo: (p: string) => Promise<void>
 }
 
 const PeriodoContext = createContext<PeriodoContextValue | null>(null)
@@ -17,17 +20,23 @@ export function PeriodoProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     fetchPeriodos()
-      .then((lista) => {
+      .then(({ periodos: lista, padrao }) => {
         setPeriodos(lista)
-        // Selecionar o período mais recente por padrão
-        if (lista.length > 0) setPeriodo(lista[lista.length - 1]!)
+        // Período mais recente com alocações (um período novo, vazio, não vira padrão)
+        setPeriodo(padrao)
       })
       .catch(console.error)
       .finally(() => setLoadingPeriodos(false))
   }, [])
 
+  async function adicionarPeriodo(novo: string) {
+    await insertPeriodo(novo)
+    setPeriodos((atuais) => unirPeriodos(atuais, [novo]))
+    setPeriodo(novo)
+  }
+
   return (
-    <PeriodoContext.Provider value={{ periodo, setPeriodo, periodos, loadingPeriodos }}>
+    <PeriodoContext.Provider value={{ periodo, setPeriodo, periodos, loadingPeriodos, adicionarPeriodo }}>
       {children}
     </PeriodoContext.Provider>
   )

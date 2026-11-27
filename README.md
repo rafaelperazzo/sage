@@ -14,6 +14,14 @@ Logo abaixo do cabeçalho, dois cards mostram em tempo real quais **laboratório
 
 ---
 
+## Período letivo
+
+O seletor **Período** no cabeçalho define o período letivo exibido e usado nas novas alocações do SAGE Map, SAGE Rural e SAGE Report. Ele lista os períodos cadastrados na tabela `periodos_letivos` e os que já têm alocações, e abre por padrão no período mais recente **com alocações** — um período recém-criado, ainda vazio, não vira o padrão para os visitantes.
+
+- Botão **"+"** ao lado do seletor (apenas para o administrador geral, sem janela de turno): cria um novo período letivo no formato `AAAA.1` ou `AAAA.2`, já sugerindo o seguinte ao mais recente (ex: `2026.2` → `2027.1`). O período criado aparece no seletor e fica selecionado, permitindo cadastrar com antecedência as alocações do semestre seguinte no SAGE Map e no SAGE Rural. Períodos repetidos ou fora do formato são recusados
+
+---
+
 ## Módulos
 
 ### SAGE Map
@@ -128,7 +136,7 @@ As reservas pontuais do SAGE Map e do SAGE Rural ficam na tabela `reservas_pontu
 
 O login (`/#/login`) usa Supabase Auth (e-mail/senha) e é o mesmo formulário para todas as contas — o que muda é o que cada conta pode administrar depois de logada:
 
-- **Administrador geral**: acesso de administrador em todos os módulos (SAGE Map, SAGE Auditório, SAGE Manutenção e SAGE Rural).
+- **Administrador geral**: acesso de administrador em todos os módulos (SAGE Map, SAGE Auditório, SAGE Manutenção e SAGE Rural) e, sem janela de turno, é o único que cria períodos letivos (tabela `periodos_letivos`, com RLS por `has_module_role('all')`).
 - **Administrador restrito ao SAGE Rural**: vê os controles de administrador apenas no SAGE Rural; nos demais módulos, navega como um visitante comum (sem os botões de criar/editar/remover).
 - **Administrador com janela de turno**: admin de um módulo apenas para os horários dentro de uma janela (ex: SAGE Map só no turno da manhã, 07:00–12:00). Edita, cria e remove só alocações e reservas pontuais cujo intervalo inteiro caiba na janela — as demais (inclusive as que atravessam o turno, como 08:00–14:00) abrem só para visualização, e não é possível mover uma aula para fora da janela. Nos formulários (nova alocação, edição, segundo dia/horário e reserva pontual), as listas de Início e Fim só oferecem horários dentro da janela. Registros sem horário (infraestrutura das salas) ficam fora do seu alcance. O selo mostra a janela (`Modo Admin · 07:00–12:00`).
 - Qualquer outra conta autenticada não tem controles de administrador em nenhum módulo.

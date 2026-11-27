@@ -34,6 +34,11 @@ export function temPapelNoModulo(roles: AdminRole[], module: ModuleKey): boolean
   return rolesDoModulo(roles, module).length > 0
 }
 
+// Permissão total: papel 'all' sem janela de turno (ex: criar períodos letivos).
+export function temPermissaoTotal(roles: AdminRole[]): boolean {
+  return roles.some((r) => r.module === ALL_MODULES && !r.hora_inicio && !r.hora_fim)
+}
+
 // Pode gravar um registro do módulo no intervalo inicio–fim? Sem horário
 // (ex: infraestrutura da sala), só quem não tem restrição de turno.
 export function podeEditar(roles: AdminRole[], module: ModuleKey, inicio?: string, fim?: string): boolean {

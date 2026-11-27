@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase, fetchAdminRoles } from '../lib/supabase'
-import { ALL_MODULES, janelaDoModulo, podeEditar, temPapelNoModulo } from '../lib/permissoes'
+import { ALL_MODULES, janelaDoModulo, podeEditar, temPapelNoModulo, temPermissaoTotal } from '../lib/permissoes'
 import type { AdminRole, JanelaTurno, ModuleKey } from '../lib/permissoes'
 
 export type { ModuleKey } from '../lib/permissoes'
@@ -10,6 +10,8 @@ interface UseAuthReturn {
   user: User | null
   // Admin do módulo em algum turno.
   isAdmin: boolean
+  // Papel 'all' sem janela de turno (ações gerais, como criar período letivo).
+  isAdminTotal: boolean
   // Pode gravar um registro do módulo no intervalo inicio–fim (sem horário:
   // só admins sem restrição de turno).
   canEdit: (inicio?: string, fim?: string) => boolean
@@ -66,6 +68,7 @@ export function useAuth(module?: ModuleKey): UseAuthReturn {
     isAdmin: module !== undefined
       ? temPapelNoModulo(roles, module)
       : roles.some((r) => r.module === ALL_MODULES),
+    isAdminTotal: temPermissaoTotal(roles),
     canEdit: (inicio, fim) => module !== undefined && podeEditar(roles, module, inicio, fim),
     janela: module !== undefined ? janelaDoModulo(roles, module) : null,
     loading,

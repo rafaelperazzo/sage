@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { horariosDeFim, horariosDeInicio, janelaDoModulo, limitarFim, normalizarHora, podeEditar, temPapelNoModulo } from './permissoes'
+import { horariosDeFim, horariosDeInicio, janelaDoModulo, limitarFim, normalizarHora, podeEditar, temPapelNoModulo, temPermissaoTotal } from './permissoes'
 import { HORAS, LIMITES } from '../constants/salas'
 import type { AdminRole } from './permissoes'
 
@@ -27,6 +27,15 @@ describe('temPapelNoModulo', () => {
 
   it('papel com janela de turno ainda conta como admin do módulo', () => {
     expect(temPapelNoModulo([mapManha], 'map')).toBe(true)
+  })
+})
+
+describe('temPermissaoTotal', () => {
+  it('só o papel "all" sem janela de turno tem permissão total', () => {
+    expect(temPermissaoTotal([geral])).toBe(true)
+    expect(temPermissaoTotal([rural, mapManha])).toBe(false)
+    expect(temPermissaoTotal([{ module: 'all', hora_inicio: '07:00', hora_fim: '12:00' }])).toBe(false)
+    expect(temPermissaoTotal([])).toBe(false)
   })
 })
 

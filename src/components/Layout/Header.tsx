@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { MapPin, Calendar, BarChart2, LogIn, LogOut, Building2, Info, Wrench, Home, GraduationCap, Sprout } from 'lucide-react'
+import { MapPin, Calendar, BarChart2, LogIn, LogOut, Building2, Info, Wrench, Home, GraduationCap, Sprout, Plus } from 'lucide-react'
+import { NovoPeriodoModal } from './NovoPeriodoModal'
 import { useAuth } from '../../hooks/useAuth'
 import { usePeriodo } from '../../contexts/PeriodoContext'
 
@@ -19,7 +21,8 @@ const NAV_ITEMS = [
 ]
 
 export function Header() {
-  const { user, signOut } = useAuth()
+  const { user, signOut, isAdminTotal } = useAuth()
+  const [novoPeriodoAberto, setNovoPeriodoAberto] = useState(false)
   const navigate = useNavigate()
   const { periodo, setPeriodo, periodos, loadingPeriodos } = usePeriodo()
 
@@ -74,7 +77,18 @@ export function Header() {
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
+            {isAdminTotal && (
+              <button
+                onClick={() => setNovoPeriodoAberto(true)}
+                title="Novo período letivo"
+                aria-label="Novo período letivo"
+                className="p-1 rounded text-gray-500 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+              >
+                <Plus size={16} />
+              </button>
+            )}
           </div>
+          {novoPeriodoAberto && <NovoPeriodoModal onClose={() => setNovoPeriodoAberto(false)} />}
 
           {/* Auth */}
           {user ? (
