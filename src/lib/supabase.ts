@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+import { normalizarHora } from './permissoes'
+import type { AdminRole } from './permissoes'
 import type { Alocacao, AlocacaoInput, InfraSala, InfraSalaInput, SalaExternaCadastrada, Reserva, ReservaInput, Manutencao, ManutencaoInput, ModuloReserva, ReservaPontual, ReservaPontualInput } from '../types'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
@@ -80,6 +82,15 @@ export async function fetchAlocacoesPorSala(sala: string, periodo: string): Prom
 
 // ── Operações CRUD ──────────────────────────────────────────────
 
+// Quando o RLS barra um DELETE, o Postgres não devolve erro — só remove 0
+// linhas. Conferir o retorno evita a interface mostrar "removido" à toa.
+// (UPDATE com .single() já falha sozinho; INSERT barrado devolve erro 42501.)
+function garantirRemocao(data: unknown[] | null, esperado: number): void {
+  if ((data?.length ?? 0) < esperado) {
+    throw new Error('Sem permissão para remover este registro (ou ele já foi removido).')
+  }
+}
+
 export async function insertAlocacao(input: AlocacaoInput, periodo: string): Promise<Alocacao> {
   const { data, error } = await supabase
     .from(TABLE_NAME)
@@ -116,12 +127,14 @@ export async function updateAlocacao(id: number, input: AlocacaoInput): Promise<
 }
 
 export async function deleteAlocacao(id: number): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(TABLE_NAME)
     .delete()
     .eq('id', id)
+    .select('id')
 
   if (error) throw error
+  garantirRemocao(data, 1)
 }
 
 // Grava várias alocações existentes em uma única requisição (upsert pelo id) —
@@ -138,12 +151,14 @@ export async function updateAlocacoes(rows: Alocacao[]): Promise<Alocacao[]> {
 
 // Remove várias alocações em uma única requisição (atômico).
 export async function deleteAlocacoes(ids: number[]): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(TABLE_NAME)
     .delete()
     .in('id', ids)
+    .select('id')
 
   if (error) throw error
+  garantirRemocao(data, ids.length)
 }
 
 // ── Infraestrutura das salas ─────────────────────────────────────
@@ -485,14 +500,18 @@ export async function deleteAlocacoesExternas(ids: number[]): Promise<void> {
 
 export const ADMIN_ROLES_TABLE = 'admin_roles'
 
-export async function fetchAdminRoles(userId: string): Promise<string[]> {
+export async function fetchAdminRoles(userId: string): Promise<AdminRole[]> {
   const { data, error } = await supabase
     .from(ADMIN_ROLES_TABLE)
-    .select('module')
+    .select('module, hora_inicio, hora_fim')
     .eq('user_id', userId)
 
   if (error) throw error
-  return (data as { module: string }[]).map((r) => r.module)
+  return (data as AdminRole[]).map((r) => ({
+    module: r.module,
+    hora_inicio: normalizarHora(r.hora_inicio),
+    hora_fim: normalizarHora(r.hora_fim),
+  }))
 }
 
 // ── Reservas pontuais (SAGE Map e SAGE Rural) ────────────────────
@@ -536,10 +555,12 @@ export async function updateReservaPontual(id: number, input: ReservaPontualInpu
 }
 
 export async function deleteReservaPontual(id: number): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(RESERVAS_PONTUAIS_TABLE)
     .delete()
     .eq('id', id)
+    .select('id')
 
   if (error) throw error
+  garantirRemocao(data, 1)
 }

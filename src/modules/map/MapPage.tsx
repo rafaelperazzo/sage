@@ -14,6 +14,7 @@ import { useAlocacoesPorSala, useAlocacoes } from '../../hooks/useAlocacoes'
 import { useInfraSalas } from '../../hooks/useInfraSalas'
 import { useManutencao } from '../../hooks/useManutencao'
 import { useAuth } from '../../hooks/useAuth'
+import { mensagemForaDaJanela } from '../../lib/permissoes'
 import { useReservasPontuais } from '../../hooks/useReservasPontuais'
 import { usePeriodo } from '../../contexts/PeriodoContext'
 import { ExportarPdfButton } from './ExportarPdfButton'
@@ -52,7 +53,7 @@ export function MapPage() {
   const [selectedSala, setSelectedSala] = useState(SALAS[0]!.nome)
   const [modal, setModal] = useState<ModalState>(null)
   const [editingInfra, setEditingInfra] = useState(false)
-  const { isAdmin } = useAuth('map')
+  const { isAdmin, canEdit, janela } = useAuth('map')
   const { alocacoes, loading, error, create, createMany, update, remove, updateMany, removeMany, hasConflict } = useAlocacoesPorSala(selectedSala)
   const {
     reservas,
@@ -98,8 +99,21 @@ export function MapPage() {
 
   const salaInfo = getSalaInfo(selectedSala)
 
+  // Admins com janela de turno só alteram registros dentro dela. O banco aplica
+  // a mesma regra (RLS); aqui ela só evita oferecer o que seria recusado.
+  function exigirPermissao(linhas: { inicio: string; fim: string }[]) {
+    if (linhas.every((l) => canEdit(l.inicio, l.fim))) return
+    throw new Error(janela ? mensagemForaDaJanela(janela) : 'Sem permissão para alterar este horário.')
+  }
+
+  function alocacoesPorId(ids: number[]): Alocacao[] {
+    return [...alocacoes, ...todasAlocacoes].filter(
+      (a, i, lista) => ids.includes(a.id) && lista.findIndex((b) => b.id === a.id) === i
+    )
+  }
+
   function handleCellClick(alocacao: Alocacao) {
-    if (isAdmin) {
+    if (canEdit(alocacao.inicio, alocacao.fim)) {
       setModal({ mode: 'edit', alocacao })
     } else {
       setModal({ mode: 'view', alocacao })
@@ -111,7 +125,7 @@ export function MapPage() {
   }
 
   function handleReservaClick(reserva: ReservaPontual) {
-    setModal(isAdmin ? { mode: 'editReserva', reserva } : { mode: 'viewReserva', reserva })
+    setModal(canEdit(reserva.inicio, reserva.fim) ? { mode: 'editReserva', reserva } : { mode: 'viewReserva', reserva })
   }
 
   function getConflitoReserva(data: AlocacaoInput): string | null {
@@ -132,6 +146,7 @@ export function MapPage() {
   }
 
   async function handleCreate(data: AlocacaoInput) {
+    exigirPermissao([data])
     if (hasConflictNova(data)) throw new Error('Conflito de horário: este slot já está ocupado.')
     const conflito = getConflitoReserva(data)
     if (conflito) throw new Error(conflito)
@@ -140,6 +155,7 @@ export function MapPage() {
   }
 
   async function handleCreateMany(data: AlocacaoInput[]) {
+    exigirPermissao(data)
     for (const d of data) {
       if (hasConflictNova(d)) throw new Error('Conflito de horário: este slot já está ocupado.')
       const conflito = getConflitoReserva(d)
@@ -157,6 +173,8 @@ export function MapPage() {
   }
 
   async function handleUpdate(linhas: Alocacao[]) {
+    // Confere o horário original e o novo: não dá para mover uma aula para fora da janela.
+    exigirPermissao([...alocacoesPorId(linhas.map((l) => l.id)), ...linhas])
     const conflito = getConflitoEdicao(linhas)
     if (conflito) throw new Error(conflito)
     if (linhas.length === 1) await update(linhas[0]!.id, paraInput(linhas[0]!))
@@ -165,10 +183,12 @@ export function MapPage() {
   }
 
   async function handleCreateReserva(data: ReservaPontualInput) {
+    exigirPermissao([data])
     await createReserva(data)
   }
 
   async function handleUpdateReserva(id: number, data: ReservaPontualInput) {
+    exigirPermissao([...reservas.filter((r) => r.id === id), data])
     await updateReserva(id, data)
   }
 
@@ -179,7 +199,13 @@ export function MapPage() {
     return LIMITES[idx + 2] ?? LIMITES[idx + 1] ?? hora
   }
 
+  async function handleRemoveReserva(id: number) {
+    exigirPermissao(reservas.filter((r) => r.id === id))
+    await removeReserva(id)
+  }
+
   async function handleDelete(ids: number[]) {
+    exigirPermissao(alocacoesPorId(ids))
     if (ids.length === 1) await remove(ids[0]!)
     else await removeMany(ids)
     await reloadTodas()
@@ -201,7 +227,7 @@ export function MapPage() {
         isAdmin && (
           <span className="flex items-center gap-1.5 text-xs text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full font-medium">
             <Shield size={12} />
-            Modo Admin
+            Modo Admin{janela && ` · ${janela.inicio}–${janela.fim}`}
           </span>
         )
       }
@@ -284,7 +310,7 @@ export function MapPage() {
       <InfraSalaInfo
         infraSala={infraSala}
         loading={loadingInfra}
-        isAdmin={isAdmin}
+        isAdmin={canEdit()}
         onEdit={() => setEditingInfra(true)}
       />
 
@@ -304,12 +330,14 @@ export function MapPage() {
           onEmptyCellClick={handleEmptyCellClick}
           reservas={reservasSala}
           onReservaClick={handleReservaClick}
+          canEditSlot={canEdit}
         />
       )}
 
       {isAdmin && !loading && (
         <p className="mt-2 text-xs text-gray-400">
           Clique em uma célula livre para adicionar uma alocação ou reserva pontual, ou em uma alocação/reserva para editar/remover. Use "Nova Alocação" para escolher sala, dia e horário no formulário.
+          {janela && ` Seu acesso de administrador vale só para horários entre ${janela.inicio} e ${janela.fim}.`}
         </p>
       )}
 
@@ -324,24 +352,26 @@ export function MapPage() {
       {modal?.mode === 'edit' && (
         <EditModal
           alocacao={modal.alocacao}
-          outras={outrasAlocacoesDaDisciplina(modal.alocacao, todasAlocacoes)}
+          outras={outrasAlocacoesDaDisciplina(modal.alocacao, todasAlocacoes).filter((o) => canEdit(o.inicio, o.fim))}
           getConflito={getConflitoEdicao}
           onSave={handleUpdate}
           onDelete={handleDelete}
           onClose={() => setModal(null)}
+          janela={janela}
         />
       )}
 
       {modal?.mode === 'create' && (
         <AllocationForm
           initialDia={modal.dia}
-          initialHora={modal.hora}
+          initialHora={modal.hora ?? janela?.inicio}
           initialSala={selectedSala}
           hasConflict={hasConflictNova}
           getConflitoReserva={getConflitoReserva}
           onSave={handleCreate}
           onSaveMany={handleCreateMany}
           onClose={() => setModal(null)}
+          janela={janela}
         />
       )}
 
@@ -363,6 +393,7 @@ export function MapPage() {
           initialInicio={modal.hora}
           initialFim={fimSugerido(modal.hora)}
           getConflito={getConflitoReservaPontual}
+          janela={janela}
           onSave={handleCreateReserva}
           onClose={() => setModal(null)}
         />
@@ -374,8 +405,9 @@ export function MapPage() {
           sala={modal.reserva.sala}
           reserva={modal.reserva}
           getConflito={getConflitoReservaPontual}
+          janela={janela}
           onSave={(data) => handleUpdateReserva(modal.reserva.id, data)}
-          onDelete={removeReserva}
+          onDelete={handleRemoveReserva}
           onClose={() => setModal(null)}
         />
       )}

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { BaseModal } from '../../components/Modal/BaseModal'
 import type { ModuloReserva, ReservaPontual, ReservaPontualInput } from '../../types'
 import { HORAS, LIMITES } from '../../constants/salas'
+import { horariosDeFim, horariosDeInicio, limitarFim } from '../../lib/permissoes'
+import type { JanelaTurno } from '../../lib/permissoes'
 import { dataISO } from './gridUtils'
 import { diaSemanaDeData, formatarData } from './reservasPontuaisUtils'
 import { AlertCircle, Trash2 } from 'lucide-react'
@@ -19,6 +21,8 @@ interface ReservaPontualFormProps {
   onSave: (data: ReservaPontualInput) => Promise<void>
   onDelete?: (id: number) => Promise<void>
   onClose: () => void
+  // Admin com janela de turno: Início/Fim só oferecem horários dentro dela.
+  janela?: JanelaTurno | null
 }
 
 export function ReservaPontualForm({
@@ -32,13 +36,14 @@ export function ReservaPontualForm({
   onSave,
   onDelete,
   onClose,
+  janela,
 }: ReservaPontualFormProps) {
   const hoje = dataISO()
   const [disciplina, setDisciplina] = useState(reserva?.disciplina ?? '')
   const [professor, setProfessor] = useState(reserva?.professor ?? '')
   const [data, setData] = useState(reserva?.data ?? initialData ?? hoje)
   const [inicio, setInicio] = useState(reserva?.inicio ?? initialInicio)
-  const [fim, setFim] = useState(reserva?.fim ?? initialFim)
+  const [fim, setFim] = useState(reserva?.fim ?? limitarFim(initialFim, janela))
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -178,7 +183,7 @@ export function ReservaPontualForm({
               onChange={(e) => setInicio(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {HORAS.map((h) => (
+              {horariosDeInicio(HORAS, janela).map((h) => (
                 <option key={h} value={h}>{h}</option>
               ))}
             </select>
@@ -191,7 +196,7 @@ export function ReservaPontualForm({
               onChange={(e) => setFim(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {LIMITES.slice(1).map((h) => (
+              {horariosDeFim(LIMITES.slice(1), janela).map((h) => (
                 <option key={h} value={h}>{h}</option>
               ))}
             </select>

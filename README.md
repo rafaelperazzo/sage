@@ -130,11 +130,17 @@ O login (`/#/login`) usa Supabase Auth (e-mail/senha) e é o mesmo formulário p
 
 - **Administrador geral**: acesso de administrador em todos os módulos (SAGE Map, SAGE Auditório, SAGE Manutenção e SAGE Rural).
 - **Administrador restrito ao SAGE Rural**: vê os controles de administrador apenas no SAGE Rural; nos demais módulos, navega como um visitante comum (sem os botões de criar/editar/remover).
+- **Administrador com janela de turno**: admin de um módulo apenas para os horários dentro de uma janela (ex: SAGE Map só no turno da manhã, 07:00–12:00). Edita, cria e remove só alocações e reservas pontuais cujo intervalo inteiro caiba na janela — as demais (inclusive as que atravessam o turno, como 08:00–14:00) abrem só para visualização, e não é possível mover uma aula para fora da janela. Nos formulários (nova alocação, edição, segundo dia/horário e reserva pontual), as listas de Início e Fim só oferecem horários dentro da janela. Registros sem horário (infraestrutura das salas) ficam fora do seu alcance. O selo mostra a janela (`Modo Admin · 07:00–12:00`).
 - Qualquer outra conta autenticada não tem controles de administrador em nenhum módulo.
 
-Esses papéis ficam na tabela `admin_roles` do Supabase (`user_id`, `module`), onde `module = 'all'` concede acesso geral e um valor específico (ex: `rural`) restringe o acesso àquele módulo. Não há UI neste projeto para gerenciar essa tabela — novas contas de administrador são cadastradas diretamente no painel do Supabase.
+Esses papéis ficam na tabela `admin_roles` do Supabase (`user_id`, `module`, `hora_inicio`, `hora_fim`) — uma linha por usuário e módulo. `module = 'all'` concede acesso geral e um valor específico (`map`, `auditorio`, `manutencao`, `rural`) restringe o acesso àquele módulo. `hora_inicio`/`hora_fim` nulos = sem restrição de turno; preenchidos, definem a janela. Não há UI neste projeto para gerenciar essa tabela — novas contas de administrador são cadastradas diretamente no painel do Supabase (Authentication para a conta, Table Editor → `admin_roles` para o papel). Exemplo para um admin do Map só de manhã:
 
-> Essa restrição é aplicada na interface (o que cada perfil vê e consegue clicar). As políticas de RLS do banco continuam liberando escrita para qualquer usuário autenticado, mesmo perfis sem acesso de admin em um módulo — o mesmo modelo de confiança que o projeto já usava antes dessa mudança.
+```sql
+insert into admin_roles (user_id, module, hora_inicio, hora_fim)
+values ('<uuid do usuário>', 'map', '07:00', '12:00');
+```
+
+As mesmas regras são aplicadas **no banco**: as políticas de RLS das tabelas de escrita (`alocacao_2026.1`, `reservas_pontuais`, `externas`, `salas_externas`, `infra_salas`, `auditorio`, `manutencao`) consultam `admin_roles` pela função `has_module_role(modulo, inicio, fim)` — ver [supabase/migrations/20261127120000_permissoes_por_modulo_e_turno.sql](supabase/migrations/20261127120000_permissoes_por_modulo_e_turno.sql). A interface só espelha essa regra (`src/lib/permissoes.ts`) para não oferecer ações que o banco recusaria. Os usuários só conseguem ler as próprias linhas de `admin_roles` e ninguém escreve nela pelo app.
 
 ---
 

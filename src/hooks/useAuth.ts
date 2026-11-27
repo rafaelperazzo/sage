@@ -1,27 +1,33 @@
 import { useState, useEffect } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase, fetchAdminRoles } from '../lib/supabase'
+import { ALL_MODULES, janelaDoModulo, podeEditar, temPapelNoModulo } from '../lib/permissoes'
+import type { AdminRole, JanelaTurno, ModuleKey } from '../lib/permissoes'
 
-// Escopo especial que concede admin em todos os módulos.
-const ALL_MODULES = 'all'
-
-export type ModuleKey = 'map' | 'auditorio' | 'manutencao' | 'rural'
+export type { ModuleKey } from '../lib/permissoes'
 
 interface UseAuthReturn {
   user: User | null
+  // Admin do módulo em algum turno.
   isAdmin: boolean
+  // Pode gravar um registro do módulo no intervalo inicio–fim (sem horário:
+  // só admins sem restrição de turno).
+  canEdit: (inicio?: string, fim?: string) => boolean
+  // Janela de turno do usuário no módulo (null = sem restrição).
+  janela: JanelaTurno | null
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
 // Admin é definido por módulo, via a tabela `admin_roles` (user_id → module,
-// onde module = 'all' concede acesso a todos os módulos). Passar o módulo da
-// página atual para saber se o usuário logado é admin *nela*.
+// onde module = 'all' concede acesso a todos os módulos, com janela de turno
+// opcional). Passar o módulo da página atual para saber o que o usuário logado
+// pode editar *nela*. As políticas RLS do banco aplicam a mesma regra.
 export function useAuth(module?: ModuleKey): UseAuthReturn {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
-  const [roles, setRoles] = useState<string[]>([])
+  const [roles, setRoles] = useState<AdminRole[]>([])
 
   useEffect(() => {
     // Sessão inicial
@@ -57,7 +63,11 @@ export function useAuth(module?: ModuleKey): UseAuthReturn {
 
   return {
     user,
-    isAdmin: roles.includes(ALL_MODULES) || (module !== undefined && roles.includes(module)),
+    isAdmin: module !== undefined
+      ? temPapelNoModulo(roles, module)
+      : roles.some((r) => r.module === ALL_MODULES),
+    canEdit: (inicio, fim) => module !== undefined && podeEditar(roles, module, inicio, fim),
+    janela: module !== undefined ? janelaDoModulo(roles, module) : null,
     loading,
     signIn,
     signOut,

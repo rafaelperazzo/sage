@@ -14,6 +14,9 @@ interface WeekGridProps {
   // Reservas pontuais futuras da sala, exibidas nas células sem alocação.
   reservas?: ReservaPontual[]
   onReservaClick?: (reserva: ReservaPontual) => void
+  // Pode editar o intervalo inicio–fim? Ausente = vale `isAdmin` para todos os
+  // horários (admins com janela de turno só editam dentro dela).
+  canEditSlot?: (inicio: string, fim: string) => boolean
 }
 
 const DIA_SHORT: Record<string, string> = {
@@ -35,7 +38,11 @@ export function WeekGrid({
   onEmptyCellClick,
   reservas = [],
   onReservaClick,
+  canEditSlot,
 }: WeekGridProps) {
+  const podeEditar = (inicio: string, fim: string) => (canEditSlot ? canEditSlot(inicio, fim) : isAdmin)
+  // Célula vazia: cria a partir de `hora`, ocupando ao menos o primeiro bloco.
+  const podeCriarEm = (hora: string) => podeEditar(hora, LIMITES[LIMITES.indexOf(hora) + 1] ?? hora)
   const matrix = markFreeSlots(buildGridMatrix(alocacoes))
 
   // Bloco cujas reservas estão abertas no modal de lista.
@@ -106,7 +113,7 @@ export function WeekGrid({
                       key={dia}
                       alocacao={cell.alocacao}
                       rowSpan={cell.rowSpan}
-                      isAdmin={isAdmin}
+                      isAdmin={podeEditar(cell.alocacao.inicio, cell.alocacao.fim)}
                       isNow={isAlocacaoAgora(cell.alocacao, now)}
                       onClick={onCellClick}
                     />
@@ -118,11 +125,11 @@ export function WeekGrid({
                       key={dia}
                       rowSpan={cell.rowSpan}
                       className={`border border-cyan-200 bg-cyan-50 px-2 py-1 align-top text-center ${
-                        isAdmin
+                        podeCriarEm(hora)
                           ? 'cursor-pointer hover:bg-cyan-100 transition-colors'
                           : ''
                       }`}
-                      onClick={() => isAdmin && onEmptyCellClick?.(dia, hora)}
+                      onClick={() => podeCriarEm(hora) && onEmptyCellClick?.(dia, hora)}
                     >
                       <div className="text-xs font-medium text-cyan-700">LIVRE</div>
                       <div className="text-[11px] text-cyan-600">
@@ -137,11 +144,11 @@ export function WeekGrid({
                   <td
                     key={dia}
                     className={`border border-gray-100 px-2 py-1 align-top ${
-                      isAdmin
+                      podeCriarEm(hora)
                         ? 'cursor-pointer hover:bg-blue-50 transition-colors'
                         : ''
                     }`}
-                    onClick={() => isAdmin && onEmptyCellClick?.(dia, hora)}
+                    onClick={() => podeCriarEm(hora) && onEmptyCellClick?.(dia, hora)}
                   >
                     {renderReservas(dia, hora, 1)}
                   </td>

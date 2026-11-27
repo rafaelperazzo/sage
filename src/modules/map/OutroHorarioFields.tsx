@@ -1,4 +1,6 @@
 import { DIAS, HORAS, LIMITES } from '../../constants/salas'
+import { horariosDeFim, horariosDeInicio } from '../../lib/permissoes'
+import type { JanelaTurno } from '../../lib/permissoes'
 
 export interface OutroHorario {
   ativo: boolean
@@ -10,6 +12,8 @@ export interface OutroHorario {
 interface OutroHorarioFieldsProps {
   value: OutroHorario
   onChange: (value: OutroHorario) => void
+  // Admin com janela de turno: Início/Fim só oferecem horários dentro dela.
+  janela?: JanelaTurno | null
 }
 
 /** Dia seguinte ao `dia` em DIAS (segunda a sexta, voltando à segunda). */
@@ -25,7 +29,7 @@ export function outroHorarioInicial(dia: string, inicio: string, fim: string): O
 
 // Checkbox "Alocar em outro dia/horário" + dia/início/fim da segunda alocação
 // (mesma disciplina, professor, curso e sala da primeira).
-export function OutroHorarioFields({ value, onChange }: OutroHorarioFieldsProps) {
+export function OutroHorarioFields({ value, onChange, janela }: OutroHorarioFieldsProps) {
   return (
     <div className="rounded-lg border border-gray-200 px-3 py-2.5">
       <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
@@ -61,7 +65,7 @@ export function OutroHorarioFields({ value, onChange }: OutroHorarioFieldsProps)
               onChange={(e) => onChange({ ...value, inicio: e.target.value })}
               className="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {HORAS.map((h) => (
+              {horariosDeInicio(HORAS, janela).map((h) => (
                 <option key={h} value={h}>{h}</option>
               ))}
             </select>
@@ -74,7 +78,7 @@ export function OutroHorarioFields({ value, onChange }: OutroHorarioFieldsProps)
               onChange={(e) => onChange({ ...value, fim: e.target.value })}
               className="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {LIMITES.slice(1).map((h) => (
+              {horariosDeFim(LIMITES.slice(1), janela).map((h) => (
                 <option key={h} value={h}>{h}</option>
               ))}
             </select>

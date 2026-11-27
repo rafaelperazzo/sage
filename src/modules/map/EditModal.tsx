@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { BaseModal } from '../../components/Modal/BaseModal'
 import type { Alocacao, AlocacaoInput } from '../../types'
 import { SALAS, DIAS, HORAS, LIMITES } from '../../constants/salas'
+import { horariosDeFim, horariosDeInicio } from '../../lib/permissoes'
+import type { JanelaTurno } from '../../lib/permissoes'
 import { comCamposDaDisciplina, formatarAlocacaoCurta } from './alocacoesDisciplinaUtils'
 import { OutrasAlocacoesFields, SELECAO_VAZIA, outrasSelecionadas } from './OutrasAlocacoesFields'
 import { AlertCircle, Trash2 } from 'lucide-react'
@@ -17,9 +19,11 @@ interface EditModalProps {
   onSave: (linhas: Alocacao[]) => Promise<void>
   onDelete: (ids: number[]) => Promise<void>
   onClose: () => void
+  // Admin com janela de turno: Início/Fim só oferecem horários dentro dela.
+  janela?: JanelaTurno | null
 }
 
-export function EditModal({ alocacao, outras = [], getConflito, onSave, onDelete, onClose }: EditModalProps) {
+export function EditModal({ alocacao, outras = [], getConflito, onSave, onDelete, onClose, janela }: EditModalProps) {
   const [disciplina, setDisciplina] = useState(alocacao.disciplina)
   const [professor, setProfessor] = useState(alocacao.professor ?? '')
   const [curso, setCurso] = useState(alocacao.curso)
@@ -189,7 +193,7 @@ export function EditModal({ alocacao, outras = [], getConflito, onSave, onDelete
               onChange={(e) => setInicio(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {HORAS.map((h) => (
+              {horariosDeInicio(HORAS, janela).map((h) => (
                 <option key={h} value={h}>{h}</option>
               ))}
             </select>
@@ -202,7 +206,7 @@ export function EditModal({ alocacao, outras = [], getConflito, onSave, onDelete
               onChange={(e) => setFim(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {LIMITES.slice(1).map((h) => (
+              {horariosDeFim(LIMITES.slice(1), janela).map((h) => (
                 <option key={h} value={h}>{h}</option>
               ))}
             </select>

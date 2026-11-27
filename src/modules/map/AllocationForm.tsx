@@ -3,6 +3,8 @@ import { BaseModal } from '../../components/Modal/BaseModal'
 import type { AlocacaoInput } from '../../types'
 import { SALAS, DIAS, HORAS, LIMITES } from '../../constants/salas'
 import { usePeriodo } from '../../contexts/PeriodoContext'
+import { horariosDeFim, horariosDeInicio, limitarFim } from '../../lib/permissoes'
+import type { JanelaTurno } from '../../lib/permissoes'
 import { AlertCircle } from 'lucide-react'
 import { OutroHorarioFields, outroHorarioInicial } from './OutroHorarioFields'
 import { conflitoSegundaAlocacao } from './gridUtils'
@@ -18,6 +20,8 @@ interface AllocationFormProps {
   // Salva várias alocações de uma vez; habilita "Alocar em outro dia/horário".
   onSaveMany?: (data: AlocacaoInput[]) => Promise<void>
   onClose: () => void
+  // Admin com janela de turno: Início/Fim só oferecem horários dentro dela.
+  janela?: JanelaTurno | null
 }
 
 export function AllocationForm({
@@ -29,6 +33,7 @@ export function AllocationForm({
   onSave,
   onSaveMany,
   onClose,
+  janela,
 }: AllocationFormProps) {
   const { periodo } = usePeriodo()
   const [disciplina, setDisciplina] = useState('')
@@ -39,7 +44,7 @@ export function AllocationForm({
   const [inicio, setInicio] = useState(initialHora ?? '14:00')
   const [fim, setFim] = useState(() => {
     const h = parseInt(initialHora ?? '14:00')
-    return `${String(h + 2).padStart(2, '0')}:00`
+    return limitarFim(`${String(h + 2).padStart(2, '0')}:00`, janela)
   })
   const [outro, setOutro] = useState(() => outroHorarioInicial(dia, inicio, fim))
   const [saving, setSaving] = useState(false)
@@ -151,7 +156,7 @@ export function AllocationForm({
               onChange={(e) => setInicio(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {HORAS.map((h) => (
+              {horariosDeInicio(HORAS, janela).map((h) => (
                 <option key={h} value={h}>{h}</option>
               ))}
             </select>
@@ -164,14 +169,14 @@ export function AllocationForm({
               onChange={(e) => setFim(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {LIMITES.slice(1).map((h) => (
+              {horariosDeFim(LIMITES.slice(1), janela).map((h) => (
                 <option key={h} value={h}>{h}</option>
               ))}
             </select>
           </div>
         </div>
 
-        {onSaveMany && <OutroHorarioFields value={outro} onChange={setOutro} />}
+        {onSaveMany && <OutroHorarioFields value={outro} onChange={setOutro} janela={janela} />}
 
         {(error ?? (conflict || conflitoReserva || conflitoSegunda)) && (
           <div className="flex items-start gap-2 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">

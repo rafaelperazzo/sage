@@ -37,6 +37,7 @@ const mockUseManutencao = vi.mocked(useManutencao)
 const mockUseReservas = vi.mocked(useReservasPontuais)
 
 const { MapPage } = await import('./MapPage')
+const { podeEditar, janelaDoModulo } = await import('../../lib/permissoes')
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -100,9 +101,12 @@ function setupHooks({
   loading = false,
   error = null as string | null,
   isAdmin = false,
+  // Janela de turno do admin (ex: { inicio: '07:00', fim: '12:00' }); ausente = sem restrição.
+  janela = null as { inicio: string; fim: string } | null,
   manutencoes = [] as Manutencao[],
   reservas = [] as ReservaPontual[],
 } = {}) {
+  const roles = isAdmin ? [{ module: 'map', hora_inicio: janela?.inicio ?? null, hora_fim: janela?.fim ?? null }] : []
   mockUseReservas.mockReturnValue({
     reservas,
     loading: false,
@@ -117,6 +121,8 @@ function setupHooks({
   mockUseAuth.mockReturnValue({
     user: isAdmin ? { id: '1', email: 'a@b.com' } as never : null,
     isAdmin,
+    canEdit: (inicio?: string, fim?: string) => podeEditar(roles, 'map', inicio, fim),
+    janela: janelaDoModulo(roles, 'map'),
     loading: false,
     signIn: vi.fn(),
     signOut: vi.fn(),
@@ -395,6 +401,149 @@ describe('MapPage — abertura de modais', () => {
     await user.click(screen.getByText('COMPILADORES'))
 
     expect(await screen.findByRole('button', { name: /Salvar/i })).toBeInTheDocument()
+  })
+})
+
+describe('MapPage — admin com janela de turno (manhã)', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const manha = { inicio: '07:00', fim: '12:00' }
+
+  it('badge "Modo Admin" mostra a janela e a dica explica a restrição', () => {
+    setupHooks({ isAdmin: true, janela: manha })
+    renderWithRouter(<MapPage />)
+    expect(screen.getByText(/Modo Admin · 07:00–12:00/)).toBeInTheDocument()
+    expect(screen.getByText(/vale só para horários entre 07:00 e 12:00/)).toBeInTheDocument()
+  })
+
+  it('alocação da manhã abre em modo edição', async () => {
+    setupHooks({ isAdmin: true, janela: manha, alocacoes: [makeAlocacao({ disciplina: 'COMPILADORES', inicio: '08:00', fim: '10:00' })] })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await user.click(screen.getByText('COMPILADORES'))
+
+    expect(await screen.findByRole('button', { name: /Salvar/i })).toBeInTheDocument()
+  })
+
+  it('alocação da tarde abre só para visualização', async () => {
+    setupHooks({ isAdmin: true, janela: manha, alocacoes: [makeAlocacao({ disciplina: 'REDES', inicio: '14:00', fim: '16:00' })] })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await user.click(screen.getByText('REDES'))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Salvar/i })).not.toBeInTheDocument()
+    })
+  })
+
+  it('célula livre da tarde não abre criação; a da manhã abre', async () => {
+    setupHooks({ isAdmin: true, janela: manha })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await user.click(screen.getAllByText(/^14:00-/)[0]!)
+    expect(screen.queryByRole('button', { name: /Reserva pontual/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getAllByText(/^08:00-/)[0]!)
+    expect(await screen.findByRole('button', { name: /Reserva pontual/i })).toBeInTheDocument()
+  })
+
+  // Valores das opções de um <select>.
+  function opcoes(select: HTMLElement): string[] {
+    return within(select).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)
+  }
+  const INICIOS_MANHA = ['07:00', '08:00', '09:00', '10:00', '11:00']
+  const FINS_MANHA = ['08:00', '09:00', '10:00', '11:00', '12:00']
+
+  it('editar alocação: Início/Fim só oferecem horários da manhã', async () => {
+    setupHooks({ isAdmin: true, janela: manha, alocacoes: [makeAlocacao({ disciplina: 'COMPILADORES', inicio: '08:00', fim: '09:00' })] })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await user.click(screen.getByText('COMPILADORES'))
+
+    expect(opcoes(await screen.findByDisplayValue('08:00'))).toEqual(INICIOS_MANHA)
+    expect(opcoes(screen.getByDisplayValue('09:00'))).toEqual(FINS_MANHA)
+  })
+
+  async function preencherNovaAlocacao(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: /Nova Alocação/i }))
+    await user.type(await screen.findByPlaceholderText('Nome da disciplina'), 'REDES')
+    await user.type(screen.getByPlaceholderText('BCC, LC, DC...'), 'BCC')
+  }
+
+  it('"Nova Alocação" abre em 07:00–09:00 e só oferece horários da manhã', async () => {
+    setupHooks({ isAdmin: true, janela: manha })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await user.click(screen.getByRole('button', { name: /Nova Alocação/i }))
+
+    expect(opcoes(await screen.findByDisplayValue('07:00'))).toEqual(INICIOS_MANHA)
+    expect(opcoes(screen.getByDisplayValue('09:00'))).toEqual(FINS_MANHA)
+  })
+
+  it('"Nova Alocação" de manhã é gravada', async () => {
+    setupHooks({ isAdmin: true, janela: manha })
+    mockCRUD.create.mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await preencherNovaAlocacao(user)
+    await user.selectOptions(screen.getByDisplayValue('07:00'), '10:00')
+    await user.selectOptions(screen.getByDisplayValue('09:00'), '12:00')
+    await user.click(screen.getByRole('button', { name: /Salvar/i }))
+
+    await waitFor(() => expect(mockCRUD.create).toHaveBeenCalledOnce())
+    expect(mockCRUD.create.mock.calls[0]![0]).toMatchObject({ inicio: '10:00', fim: '12:00' })
+  })
+
+  it('segundo dia/horário também só oferece horários da manhã', async () => {
+    setupHooks({ isAdmin: true, janela: manha })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await preencherNovaAlocacao(user)
+    await user.click(screen.getByLabelText(/Alocar em outro dia\/horário/i))
+
+    expect(opcoes(screen.getByLabelText('Início do segundo horário'))).toEqual(INICIOS_MANHA)
+    expect(opcoes(screen.getByLabelText('Fim do segundo horário'))).toEqual(FINS_MANHA)
+  })
+
+  it('reserva criada pela célula das 11:00 sugere fim às 12:00 e só oferece a manhã', async () => {
+    setupHooks({ isAdmin: true, janela: manha, alocacoes: [makeAlocacao({ dia_semana: 'SEGUNDA', inicio: '07:00', fim: '11:00' })] })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await user.click(screen.getAllByText(/^11:00-/)[0]!)
+    await user.click(await screen.findByRole('button', { name: /Reserva pontual/i }))
+
+    const fim = await screen.findByDisplayValue('12:00')
+    expect(opcoes(fim)).toEqual(FINS_MANHA)
+    expect(opcoes(screen.getByDisplayValue('11:00'))).toEqual(INICIOS_MANHA)
+  })
+
+  it('admin sem janela continua vendo todos os horários', async () => {
+    setupHooks({ isAdmin: true })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await user.click(screen.getByRole('button', { name: /Nova Alocação/i }))
+
+    expect(opcoes(await screen.findByDisplayValue('14:00'))).toContain('20:10')
+  })
+
+  it('reserva que atravessa o turno (08:00–14:00) abre só para visualização', async () => {
+    setupHooks({ isAdmin: true, janela: manha, reservas: [makeReserva({ inicio: '08:00', fim: '14:00' })] })
+    const user = userEvent.setup()
+    renderWithRouter(<MapPage />)
+
+    await user.click(screen.getAllByRole('button', { name: /^VER RESERVAS/ })[0]!)
+    await user.click(screen.getByText(/PALESTRA IA/))
+
+    expect(await screen.findByText('Detalhes da Reserva Pontual')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Remover/i })).not.toBeInTheDocument()
   })
 })
 
